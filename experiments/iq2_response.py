@@ -90,14 +90,17 @@ def validate_split(train, test):
         raise ValueError("shared eight-word sequence across split")
 
 
-def run(d, weights):
+def run(d, weights, held_out=None):
     rows = examples(d)
     episodes = sorted({r[0] for r in rows})
     if len(episodes) < 3:
         raise ValueError("at least three reviewed episodes required")
+    held_out = set(held_out or [])
+    if held_out - set(episodes):
+        raise ValueError("unknown held-out episode")
     splits = []
-    for episode in episodes:
-        train = [r for r in rows if r[0] != episode]
+    for episode in sorted(held_out) if held_out else episodes:
+        train = [r for r in rows if r[0] not in (held_out or {episode})]
         test = [r for r in rows if r[0] == episode]
         validate_split(train,test)
         splits.append((episode,train,test))
@@ -128,4 +131,5 @@ def run(d, weights):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]),Path(sys.argv[2]))
+    run(Path(sys.argv[1]),Path(sys.argv[2]),
+        sys.argv[3].split(",") if len(sys.argv)>3 else None)

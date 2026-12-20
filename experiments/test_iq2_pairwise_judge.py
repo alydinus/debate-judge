@@ -17,6 +17,9 @@ class PairwiseTests(unittest.TestCase):
         p = pair_cv(x,y,.1)
         self.assertTrue(np.isfinite(p).all())
         self.assertEqual(p.shape,(5,))
+        changed = y.copy()
+        changed[0] = -999
+        self.assertAlmostEqual(float(p[0]), float(pair_cv(x,changed,.1)[0]), places=5)
 
 
 if __name__ == "__main__":
