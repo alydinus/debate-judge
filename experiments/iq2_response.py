@@ -1,4 +1,4 @@
-"""Evaluate topical response matching on locally reviewed handoffs."""
+"""Evaluate reviewed topical handoffs with episode-held-out negatives."""
 import json
 import re
 import sys
@@ -31,47 +31,87 @@ def clip(text, limits):
 
 def examples(d):
     rows = []
-    for path in sorted(d.glob("*.pairs.json")):
-        spec = json.loads(path.read_text())
-        n = path.name.split(".")[0]
-        parts = json.loads((d/(n+".1.json")).read_text())
-        def text(a,b):
-            return " ".join(s for t,e,s in parts if t >= a and e <= b)
-        for a,b,c,e in spec["spans"]:
-            if not 0 <= a < b <= c < e:
-                raise ValueError("invalid handoff")
-            q,r = text(a,b),text(c,e)
-            if not q or not r:
-                raise ValueError("empty handoff")
-            q, r = clip(q, spec["question_clip"]), clip(r, spec["response_clip"])
-            if EVENT.search(q) or EVENT.search(r):
-                raise ValueError("handoff contains voting or audience cues")
-            q, r = redact(q, spec["names"]), redact(r, spec["names"])
-            if not q.strip() or not r.strip():
-                raise ValueError("empty redacted handoff")
-            rows.append((n,q,r))
+    for path in sorted(d.glob("*.response.json")):
+        spec = json.loads(path.read_text(encoding="utf-8"))
+        episode = path.name.split(".")[0]
+        parts = json.loads((d/(episode+"."+spec["transcript"]+".json")).read_text())
+
+        def extract(bounds):
+            a,b,start,end = bounds
+            if not 0 <= a < b:
+                raise ValueError("invalid span")
+            raw = " ".join(s for t,e,s in parts if t >= a and e <= b)
+            result = clip(raw, [start,end])
+            if EVENT.search(result):
+                raise ValueError("voting or audience cues")
+            result = redact(result, spec["names"]).strip()
+            if not result:
+                raise ValueError("empty text")
+            return result
+
+        pairs = spec["pairs"]
+        answers = [extract(p["answer"]) for p in pairs]
+        for i,p in enumerate(pairs):
+            j = p["negative"]
+            if not isinstance(j,int) or not 0 <= j < len(pairs) or j == i:
+                raise ValueError("invalid negative index")
+            if not p.get("reviewed_reason", "").strip():
+                raise ValueError("negative requires manual semantic review")
+            q = extract(p["question"])
+            if normalized(answers[i]) == normalized(answers[j]):
+                raise ValueError("identical positive and negative")
+            if any(normalized(q) == normalized(a) or shingles(q) & shingles(a)
+                   for a in (answers[i],answers[j])):
+                raise ValueError("answer text appears in question")
+            rows.append((episode,q,answers[i],answers[j]))
     return rows
+
+
+def normalized(text):
+    return tuple(re.findall(r"\w+", text.lower()))
+
+
+def shingles(text, size=8):
+    tokens = normalized(text)
+    return {tokens[i:i+size] for i in range(len(tokens)-size+1)}
+
+
+def validate_split(train, test):
+    if not train or not test:
+        raise ValueError("empty split")
+    if {r[0] for r in train} & {r[0] for r in test}:
+        raise ValueError("episode overlap")
+    a = [t for row in train for t in row[1:]]
+    b = [t for row in test for t in row[1:]]
+    if {normalized(t) for t in a} & {normalized(t) for t in b}:
+        raise ValueError("text overlap")
+    shared = set().union(*(shingles(t) for t in a)) & set().union(*(shingles(t) for t in b))
+    if shared:
+        raise ValueError("shared eight-word sequence across split")
 
 
 def run(d, weights):
     rows = examples(d)
-    if len({n for n,_,_ in rows}) != len(rows) or len(rows)<3:
-        raise ValueError("one handoff per episode required")
-    texts = [" ".join(t.lower().split()) for _,q,r in rows for t in (q,r)]
-    if len(set(texts)) != len(texts):
-        raise ValueError("duplicate handoff text")
+    episodes = sorted({r[0] for r in rows})
+    if len(episodes) < 3:
+        raise ValueError("at least three reviewed episodes required")
+    splits = []
+    for episode in episodes:
+        train = [r for r in rows if r[0] != episode]
+        test = [r for r in rows if r[0] == episode]
+        validate_split(train,test)
+        splits.append((episode,train,test))
     tf.keras.utils.set_random_seed(47)
     tf.config.experimental.enable_op_determinism()
     model = tf.keras.models.load_model(weights,compile=False)
-    # Each held-out episode is excluded from adaptation and negative sampling.
-    for j,(n,q,r) in enumerate(rows):
-        train = [row for i,row in enumerate(rows) if i != j]
-        a = [t[1] for t in train]
-        b = [t[2] for t in train]
-        x = np.concatenate([aligned(a,b),aligned(a[1:]+a[:1],b)])
-        y = np.r_[np.ones(len(a)),np.zeros(len(a))]
-        test = np.concatenate([aligned([q],[r]),aligned([q],[b[0]])])
-        original = model(test,training=False).numpy().ravel()
+    for episode,train,test in splits:
+        q,r,z = [[row[i] for row in train] for i in (1,2,3)]
+        x = np.concatenate([aligned(q,r),aligned(q,z)])
+        y = np.r_[np.ones(len(q)),np.zeros(len(q))].astype("float32")
+        tq,tr,tz = [[row[i] for row in test] for i in (1,2,3)]
+        positive, negative = aligned(tq,tr), aligned(tq,tz)
+        evaluation = np.concatenate([positive,negative])
+        original = model(evaluation,training=False).numpy().ravel()
         clone = tf.keras.models.clone_model(model)
         clone.set_weights(model.get_weights())
         opt = tf.keras.optimizers.Adam(.001)
@@ -81,9 +121,10 @@ def run(d, weights):
                 loss = tf.reduce_mean(tf.keras.losses.binary_crossentropy(y[:,None],p))
             opt.apply_gradients(zip(tape.gradient(loss,clone.trainable_variables),
                                     clone.trainable_variables))
-        adapted = clone(test,training=False).numpy().ravel()
-        print(n,"original",bool(original[0]>original[1]),
-              "adapted",bool(adapted[0]>adapted[1]))
+        adapted = clone(evaluation,training=False).numpy().ravel()
+        n = len(test)
+        print(episode,"pairs",n,"original",int((original[:n]>original[n:]).sum()),
+              "adapted",int((adapted[:n]>adapted[n:]).sum()))
 
 
 if __name__ == "__main__":
