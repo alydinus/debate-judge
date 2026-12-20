@@ -90,7 +90,19 @@ def validate_split(train, test):
         raise ValueError("shared eight-word sequence across split")
 
 
-def run(d, weights, held_out=None, train_ids=None):
+def comparison_metrics(scores, n):
+    scores = np.asarray(scores)
+    if n <= 0 or len(scores) != 2*n:
+        raise ValueError("expected paired scores")
+    margin = scores[:n]-scores[n:]
+    return dict(correct=int((margin > 0).sum()),
+                mean_margin=round(float(margin.mean()),6),
+                pair_loss=round(float(np.logaddexp(0,-margin).mean()),6))
+
+
+def run(d, weights, held_out=None, train_ids=None, objective="bce"):
+    if objective not in ("bce","rank"):
+        raise ValueError("unknown objective")
     rows = examples(d)
     episodes = sorted({r[0] for r in rows})
     if len(episodes) < 3:
@@ -126,16 +138,23 @@ def run(d, weights, held_out=None, train_ids=None):
         for _ in range(20):
             with tf.GradientTape() as tape:
                 p = clone(x,training=True)
-                loss = tf.reduce_mean(tf.keras.losses.binary_crossentropy(y[:,None],p))
+                if objective == "bce":
+                    loss = tf.reduce_mean(tf.keras.losses.binary_crossentropy(y[:,None],p))
+                else:
+                    # Compare logits for the positive and negative answer to one question.
+                    logits = tf.math.log(tf.clip_by_value(p,1e-6,1-1e-6) /
+                                         (1-tf.clip_by_value(p,1e-6,1-1e-6)))
+                    loss = tf.reduce_mean(tf.nn.softplus(logits[len(q):]-logits[:len(q)]))
             opt.apply_gradients(zip(tape.gradient(loss,clone.trainable_variables),
                                     clone.trainable_variables))
         adapted = clone(evaluation,training=False).numpy().ravel()
         n = len(test)
-        print(episode,"pairs",n,"original",int((original[:n]>original[n:]).sum()),
-              "adapted",int((adapted[:n]>adapted[n:]).sum()))
+        print(episode,"pairs",n,"original",comparison_metrics(original,n),
+              "adapted",comparison_metrics(adapted,n))
 
 
 if __name__ == "__main__":
     run(Path(sys.argv[1]),Path(sys.argv[2]),
         sys.argv[3].split(",") if len(sys.argv)>3 else None,
-        sys.argv[4].split(",") if len(sys.argv)>4 else None)
+        sys.argv[4].split(",") if len(sys.argv)>4 else None,
+        sys.argv[5] if len(sys.argv)>5 else "bce")
