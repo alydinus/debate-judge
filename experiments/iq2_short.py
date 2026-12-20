@@ -47,6 +47,16 @@ def truth_at(starts, seconds, spans):
     return y
 
 
+def intersects(starts, seconds, spans):
+    """Any positive overlap with a reference interval, including partial windows."""
+    mask = np.zeros(len(starts), dtype=bool)
+    for _, a, b in spans:
+        if not 0 <= a < b:
+            raise ValueError("invalid reference interval")
+        mask |= (starts < b) & (starts+seconds > a)
+    return mask
+
+
 def evaluate(y, p):
     m = y >= 0
     accepted = m & (p > 0)
@@ -89,7 +99,7 @@ def run(d):
                 p = classify(v,c,threshold,margin)
                 for group in ("speeches","discussion","host","audience"):
                     y = truth_at(starts,seconds,spec.get(group,[]))
-                    y[ref >= 0] = -1
+                    y[intersects(starts, seconds, spec["enroll"])] = -1
                     print(n,seconds,threshold,group,evaluate(y,p),flush=True)
 
 

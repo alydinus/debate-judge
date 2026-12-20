@@ -1,6 +1,6 @@
 import unittest
 import numpy as np
-from iq2_short import centers, classify, truth_at, evaluate
+from iq2_short import centers, classify, truth_at, evaluate, intersects
 from iq2_calibration import metrics
 
 
@@ -10,6 +10,13 @@ class ShortTests(unittest.TestCase):
                                       [-1,1,1,-1,-1])
         with self.assertRaises(ValueError):
             truth_at(np.arange(5),2,[(1,0,4),(2,1,4)])
+
+    def test_partial_reference_excluded(self):
+        starts = np.array([0, 2, 4, 6, 8])
+        np.testing.assert_array_equal(intersects(starts, 3, [(1, 3, 6)]),
+                                      [False, True, True, False, False])
+        with self.assertRaises(ValueError):
+            intersects(starts, 3, [(1, 6, 3)])
 
     def test_reject_and_sides(self):
         c = centers(np.eye(5),np.arange(5))
