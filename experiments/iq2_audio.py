@@ -57,15 +57,15 @@ def text_only(parts):
     return [" ".join(block) for block in np.array_split(words[-100:], 4)]
 
 
-def slice_pair(parts, bounds):
+def slice_pair(parts, bounds, extract=text_only):
     a, b, c, d = bounds
     if not (0 <= a < b <= len(parts) and 0 <= c < d <= len(parts)
             and (b <= c or d <= a)):
         raise ValueError("bad speech boundary")
-    return [text_only([p[1] for p in parts[i:j]]) for i, j in ((a, b), (c, d))]
+    return [extract([p[1] for p in parts[i:j]]) for i, j in ((a, b), (c, d))]
 
 
-def archive(d, manifest="cuts.txt"):
+def archive(d, manifest="cuts.txt", extract=text_only):
     items = rss(d/"rss")
     data, shifts, seen, titles = [], [], set(), set()
     for line in (d/manifest).read_text().splitlines():
@@ -85,7 +85,7 @@ def archive(d, manifest="cuts.txt"):
                 if max(b,e) > i:
                     raise ValueError(f"review boundaries for episode {n}")
                 break
-        data.append(slice_pair(parts, (a,b,c,e)))
+        data.append(slice_pair(parts, (a,b,c,e), extract))
         shifts.append(gain(*votes))
     print("ids", len(seen), "rss entries", sum(len(items[n]) for n in seen))
     return data, np.array(shifts, dtype="float32")
