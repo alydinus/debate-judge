@@ -69,7 +69,15 @@ def propose(root, n, model):
     return len(parts),len(result["links"])
 
 
-def anchored(root, n, model):
+def window_decision(predictions):
+    p = np.asarray(predictions)
+    if not len(p) or len(set(p[p >= 0].tolist())) != 1:
+        return -1
+    k = int(p[p >= 0][0])
+    return k if np.sum(p == k) > .6*len(p) else -1
+
+
+def anchored(root, n, model, multi=False):
     """Use independently reviewed voice references when available."""
     spec = json.loads((root/f"{n}.turns.json").read_text())
     parts = before_results(json.loads((root/f"{n}.full.json").read_text()))
@@ -78,14 +86,24 @@ def anchored(root, n, model):
     starts = np.array([t for _,a,b in enroll for t in np.arange(a,b-3+.001,1)])
     labels = truth_at(starts,3,enroll)
     c = centers(vectors(audio,model,starts,3),labels)
-    p = classify(vectors(audio,model,np.array([a for a,_,_ in parts]),3),c,.6,.15)
+    if multi:
+        windows = [np.arange(a,b-3+.001,3) for a,b,_ in parts]
+        starts = np.concatenate(windows)
+        raw = classify(vectors(audio,model,starts,3),c,.6,.15)
+        p = []
+        offset = 0
+        for w in windows:
+            p.append(window_decision(raw[offset:offset+len(w)]))
+            offset += len(w)
+    else:
+        p = classify(vectors(audio,model,np.array([a for a,_,_ in parts]),3),c,.6,.15)
     # Exclude any segment intersecting enrollment, including partial overlap.
     p = [int(k) if not any(max(a,c)<min(b,d) for _,c,d in enroll) else -1
          for (a,b,_),k in zip(parts,p)]
     result = dict(status="automatic_unverified",
                   segments=[[a,b,k] for (a,b,_),k in zip(parts,p)],
                   links=link(parts,p))
-    (root/f"{n}.anchored.json").write_text(json.dumps(result))
+    (root/f"{n}.{'multi' if multi else 'anchored'}.json").write_text(json.dumps(result))
     return len(parts),sum(k>=0 for k in p)
 
 

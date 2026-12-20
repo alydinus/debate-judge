@@ -1,11 +1,23 @@
 import unittest
 import numpy as np
 
-from iq2_dialogue_candidates import before_results, link
+from iq2_dialogue_candidates import before_results, link, window_decision
 from iq2_dialogue_audit import overlap, audit
 
 
 class DialogueCandidateTests(unittest.TestCase):
+    def test_unknown_cluster_does_not_modify_mapping(self):
+        base = [(0,10,2),(10,20,3),(30,40,2)]
+        enroll = [(1,0,10),(3,10,20)]
+        turns = [(1,30,40,"discussion")]
+        self.assertEqual(audit(base,enroll,turns),
+                         audit(base+[(0,10,-1)],enroll,turns))
+
+    def test_window_change_abstains(self):
+        self.assertEqual(window_decision([1,1,2]), -1)
+        self.assertEqual(window_decision([1,1,-1]), 1)
+        self.assertEqual(window_decision([-1,-1]), -1)
+
     def test_round_one_is_not_final(self):
         parts = [(0,5,"That concludes round one"),
                  (6,12,"A substantive argument"),
