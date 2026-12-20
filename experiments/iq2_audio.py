@@ -91,7 +91,7 @@ def archive(d, manifest="cuts.txt", extract=text_only):
     return data, np.array(shifts, dtype="float32")
 
 
-def features(d, data):
+def features(d, data, ordered=False):
     model = Encoder(d.parent/"cycle")
     texts = [t for record in data for side in record for t in side]
     p = infer(model.role, model.vec.transform(texts))[:, :9].reshape(-1, 3, 3)
@@ -99,7 +99,8 @@ def features(d, data):
     quality = infer(model.q, model.v.transform(texts))
     s = np.array([style(t) for t in texts])
     extras = np.column_stack([s[:,0], quality.ravel()+.1*(s[:,1]+s[:,2]), s[:,3]])
-    return np.stack([roles, extras], -1).reshape(len(data), 2, 4, 3, 2).mean(2)
+    blocks = np.stack([roles, extras], -1).reshape(len(data), 2, 4, 3, 2)
+    return blocks if ordered else blocks.mean(2)
 
 
 def standard(x, mu, sd):
