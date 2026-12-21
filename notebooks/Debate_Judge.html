@@ -1,0 +1,141 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Debate Judge</title><style>body{max-width:1000px;margin:2em auto;font-family:Segoe UI,Arial,sans-serif;padding:1em;color:#182538}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f4f8;padding:1em;border-radius:8px}table{border-collapse:collapse}h1,h2{color:#164775}</style></head><body><div class="cell border-box-sizing text_cell rendered" id="cell-id=60b57847"><div class="prompt input_prompt">
+</div><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h1 id="Debate-Judge-%E2%80%94-%D0%B4%D0%B5%D0%BC%D0%BE%D0%BD%D1%81%D1%82%D1%80%D0%B0%D1%86%D0%B8%D1%8F">Debate Judge — демонстрация<a class="anchor-link" href="#Debate-Judge-%E2%80%94-%D0%B4%D0%B5%D0%BC%D0%BE%D0%BD%D1%81%D1%82%D1%80%D0%B0%D1%86%D0%B8%D1%8F">¶</a></h1><p>Судья сравнивает две стороны по трём критериям. Здесь показан один зафиксированный эксперимент на IQ2. Цель 84 из 105 пока не достигнута.</p>
+<p><strong>Запуск</strong> — выполните Run All. Нужны Python 3 и NumPy. Все числа встроены в ноутбук. Интернет и TensorFlow для основного запуска не нужны.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=c09aac16"><div class="prompt input_prompt">
+</div><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h2 id="1.-%D0%94%D0%B0%D0%BD%D0%BD%D1%8B%D0%B5-%D0%B8-%D0%B3%D1%80%D0%B0%D0%BD%D0%B8%D1%86%D1%8B-%D1%8D%D0%BA%D1%81%D0%BF%D0%B5%D1%80%D0%B8%D0%BC%D0%B5%D0%BD%D1%82%D0%B0">1. Данные и границы эксперимента<a class="anchor-link" href="#1.-%D0%94%D0%B0%D0%BD%D0%BD%D1%8B%D0%B5-%D0%B8-%D0%B3%D1%80%D0%B0%D0%BD%D0%B8%D1%86%D1%8B-%D1%8D%D0%BA%D1%81%D0%BF%D0%B5%D1%80%D0%B8%D0%BC%D0%B5%D0%BD%D1%82%D0%B0">¶</a></h2><p>34 выпуска Open to Debate использованы для обучения коэффициентов. 105 дебатов IQ2 используются только для оценки. Метки IQ2 не участвуют в обучении.</p>
+<p>Каждая сторона представлена тремя критериями — ясность позиции, обоснование и ответ. Для каждого критерия сохранены два числовых признака. Они заранее вычислены вспомогательными сетями и стилистическими признаками текста. В ноутбуке сети извлечения признаков не запускаются. Тексты, имена и аудио отсутствуют.</p>
+<p>В исходном эксперименте брались первые 100 слов после автоматической фильтрации, четыре блока по 25 слов. Аудит обнаружил остаточные служебные фразы. IQ2 ранее использовался в исследованиях.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=fc8125ee">
+
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="prompt"></div>
+<div class="output_subarea output_stream output_stdout output_text">
+<pre>Обучение: (34, 2, 3, 2) | Проверка: (105, 2, 3, 2)
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=15189865"><div class="prompt input_prompt">
+</div><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h2 id="2.-%D0%A1%D0%BB%D0%BE%D0%B8-%D1%81%D1%83%D0%B4%D1%8C%D0%B8">2. Слои судьи<a class="anchor-link" href="#2.-%D0%A1%D0%BB%D0%BE%D0%B8-%D1%81%D1%83%D0%B4%D1%8C%D0%B8">¶</a></h2><p>Сначала признаки стандартизируются по обучению и ограничиваются диапазоном от −3 до 3. Затем смешиваются с весами 0,65 и 0,35. Три положительных коэффициента масштабируют критерии. Сигмоида переводит значения в баллы от 0 до 2. Параметры общие для сторон.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=01f6b30c">
+
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="prompt"></div>
+<div class="output_subarea output_stream output_stdout output_text">
+<pre>Коэффициенты: [0.68649 0.49154 0.8091 ]
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=9faa9f29"><div class="prompt input_prompt">
+</div><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h2 id="3.-%D0%9E%D0%B4%D0%B8%D0%BD-%D0%BF%D1%80%D0%B8%D0%BC%D0%B5%D1%80">3. Один пример<a class="anchor-link" href="#3.-%D0%9E%D0%B4%D0%B8%D0%BD-%D0%BF%D1%80%D0%B8%D0%BC%D0%B5%D1%80">¶</a></h2><p>Складываем баллы каждой стороны. Более высокая сумма определяет победителя. Для целого протокола сначала округляем каждый критерий.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=d6daabad">
+
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="prompt"></div>
+<div class="output_subarea output_stream output_stdout output_text">
+<pre>Баллы сторон по критериям:
+[[0.6824 0.7483 0.6393]
+ [0.7325 1.2032 0.6342]]
+Суммы: [2.07   2.5699]
+Прогноз: против
+Метка: за
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=cf7f4474"><div class="prompt input_prompt">
+</div><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h2 id="4.-%D0%9E%D0%B1%D1%89%D0%B0%D1%8F-%D0%BF%D1%80%D0%BE%D0%B2%D0%B5%D1%80%D0%BA%D0%B0">4. Общая проверка<a class="anchor-link" href="#4.-%D0%9E%D0%B1%D1%89%D0%B0%D1%8F-%D0%BF%D1%80%D0%BE%D0%B2%D0%B5%D1%80%D0%BA%D0%B0">¶</a></h2><p>Ничьи модели считаются ошибками. Проверяем симметрию сторон и совпадение с исходными прогнозами TensorFlow.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=b6afba18">
+
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="prompt"></div>
+<div class="output_subarea output_stream output_stdout output_text">
+<pre>Максимальное расхождение с TensorFlow: 2.980232238769531e-07
+До округления: 57/105 (54.3%), ничьих 0
+После округления: 16/105 (15.2%), ничьих 72
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=c1a0d252"><div class="prompt input_prompt">
+</div><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h2 id="5.-%D0%9D%D0%B5%D0%BE%D0%B1%D1%8F%D0%B7%D0%B0%D1%82%D0%B5%D0%BB%D1%8C%D0%BD%D0%B0%D1%8F-%D0%BF%D1%80%D0%BE%D0%B2%D0%B5%D1%80%D0%BA%D0%B0-TensorFlow">5. Необязательная проверка TensorFlow<a class="anchor-link" href="#5.-%D0%9D%D0%B5%D0%BE%D0%B1%D1%8F%D0%B7%D0%B0%D1%82%D0%B5%D0%BB%D1%8C%D0%BD%D0%B0%D1%8F-%D0%BF%D1%80%D0%BE%D0%B2%D0%B5%D1%80%D0%BA%D0%B0-TensorFlow">¶</a></h2><p>Основной запуск от TensorFlow не зависит. Если библиотека уже установлена, можно включить следующую ячейку. Загрузок она не выполняет.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=baaaa427">
+
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="prompt"></div>
+<div class="output_subarea output_stream output_stdout output_text">
+<pre>TensorFlow пропущен
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=6a4a9a71"><div class="prompt input_prompt">
+</div><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h2 id="6.-%D0%92%D1%8B%D0%B2%D0%BE%D0%B4%D1%8B-%D0%B8-%D0%BE%D0%B3%D1%80%D0%B0%D0%BD%D0%B8%D1%87%D0%B5%D0%BD%D0%B8%D1%8F">6. Выводы и ограничения<a class="anchor-link" href="#6.-%D0%92%D1%8B%D0%B2%D0%BE%D0%B4%D1%8B-%D0%B8-%D0%BE%D0%B3%D1%80%D0%B0%D0%BD%D0%B8%D1%87%D0%B5%D0%BD%D0%B8%D1%8F">¶</a></h2><p>Исходный эксперимент дал 57/105 до округления и 16/105 после, включая 72 ничьи. Цель 84/105 не достигнута. Это исследовательская проверка на ранее использованном IQ2. В одном выпуске найдено совпадение восьми слов с обучением. Автоматическая очистка сохранила служебные фразы в части сторон.</p>
+<p>Перенесены числовые признаки, обучение трёх коэффициентов и принятие решения. Извлечение признаков из новых речей и проверка связей довод–ответ в этот демонстрационный ноутбук не входят.</p>
+</div>
+</div>
+</div>
+</body></html>
